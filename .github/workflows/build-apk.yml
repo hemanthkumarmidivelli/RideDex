@@ -3,33 +3,37 @@ name: Build RideDex APK
 on:
   push:
     branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
-
-      - name: Upload RideDex APK
-        uses: actions/upload-artifact@v4
+      - name: Locate Project & Build Debug APK
+        run: |
+          ZIP_FILE=$(find . -maxdepth 3 -name "*.zip" | head -n 1)
+          if [ -n "$ZIP_FILE" ] && [ -z "$(find . -maxdepth 4 -name 'settings.gradle.kts')" ]; then
+            unzip -o "$ZIP_FILE" -d extracted_project
+          fi
+          GRADLE_DIR=$(find . -maxdepth 4 -name "settings.gradle.kts" -printf "%h\n" | head -n 1)
+          echo "Found Gradle project at: $GRADLE_DIR"
+          if [ -z "$GRADLE_DIR" ]; then
+            echo "ERROR: settings.gradle.kts not found. Repo contents:"
+            find . -maxdepth 4
+            exit 1
+          fi
+          echo "GRADLE_DIR=$GRADLE_DIR" >> $GITHUB_ENV
+          cd "$GRADLE_DIR"
+          gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
         with:
           name: RideDex-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.GRADLE_DIR }}/app/build/outputs/apk/debug/app-debug.apk
